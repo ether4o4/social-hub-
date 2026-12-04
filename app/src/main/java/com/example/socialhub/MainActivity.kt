@@ -9,6 +9,14 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import android.provider.Settings
+import android.os.PowerManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -36,9 +44,16 @@ class MainActivity : ComponentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             window.attributes = window.attributes.apply { setBlurBehindRadius(20) }
         }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
         setContent { SocialHubTheme { Dashboard() } }
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun Dashboard() {
         val prefs = remember { getSharedPreferences("dashboard", MODE_PRIVATE) }
@@ -51,7 +66,7 @@ class MainActivity : ComponentActivity() {
         var blur by remember { mutableStateOf(prefs.getInt("blur", 20).coerceIn(0, 40)) }
         LaunchedEffect(blur) { if (Build.VERSION.SDK_INT >= 31) window.attributes = window.attributes.apply { setBlurBehindRadius(blur) } }
         var settings by remember { mutableStateOf(false) }
-        var notificationPage by remember { mutableStateOf(false) }
+        val pager = rememberPagerState(pageCount = { 2 })
         val used = sizes.sum()
         val outerScroll = rememberScrollState(prefs.getInt("outerScroll", 0))
         LaunchedEffect(outerScroll) {
@@ -68,13 +83,18 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick = { settings = !settings }) { Text("Settings") }
                     TextButton(onClick = { apps.forEachIndexed { i, p -> sizes[i] = 0; prefs.edit().putInt(p.id, 0).apply() } }) { Text("Reset") }
                 }
-                Row(Modifier.fillMaxWidth()) {
-                    TextButton(onClick = { notificationPage = false }, modifier = Modifier.weight(1f)) { Text("Dashboard") }
-                    TextButton(onClick = { notificationPage = true }, modifier = Modifier.weight(1f)) { Text("Notifications") }
+                Text(if (pager.currentPage == 0) "Dashboard  •  1 / 2" else "Notifications  •  2 / 2", color = Color.White)
+                if (settings) {
+                    TextButton(onClick = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) { Text("Notification access") }
+                    TextButton(onClick = { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }) { Text("Battery settings — select Unrestricted if available") }
+                    TextButton(onClick = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }) { Text("App permissions and settings") }
+                    Text("Screen stays awake while Veras is visible. Android still controls Home and background activity.", color = Color.White, style = MaterialTheme.typography.labelSmall)
                 }
-                if (notificationPage) {
-                    NotificationFeed(Modifier.weight(1f))
-                } else {
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), beyondBoundsPageCount = 1) { page ->
+                    if (page == 1) {
+                        NotificationFeed(Modifier.fillMaxSize())
+                    } else {
+                    Column(Modifier.fillMaxSize()) {
                 Text("Expansion: $used / 50%", color = Color.White)
                 LinearProgressIndicator(progress = used / 50f, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
                 if (settings) {
@@ -126,6 +146,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                    }
+                    }
                 }
             }
         }

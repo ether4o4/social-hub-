@@ -59,8 +59,8 @@ class MainActivity : ComponentActivity() {
         val prefs = remember { getSharedPreferences("dashboard", MODE_PRIVATE) }
         val apps = remember { platforms.filter { it.id != "all" } }
         val sizes = remember { mutableStateListOf<Int>().apply {
-            var remaining = 200
-            apps.forEach { val v = prefs.getInt(it.id, 0).coerceIn(0, minOf(80, remaining)); add(v); remaining -= v }
+            var remaining = 100
+            apps.forEach { val v = prefs.getInt(it.id, 0).coerceIn(0, remaining); add(v); remaining -= v }
         } }
         var opacity by remember { mutableStateOf(prefs.getFloat("opacity", 0.48f).coerceIn(0.25f, 0.85f)) }
         var blur by remember { mutableStateOf(prefs.getInt("blur", 20).coerceIn(0, 40)) }
@@ -95,8 +95,8 @@ class MainActivity : ComponentActivity() {
                         NotificationFeed(Modifier.fillMaxSize())
                     } else {
                     Column(Modifier.fillMaxSize()) {
-                Text("Expansion: $used / 200%", color = Color.White)
-                LinearProgressIndicator(progress = used / 200f, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                Text("Expansion: $used / 100%", color = Color.White)
+                LinearProgressIndicator(progress = used / 100f, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
                 if (settings) {
                     Text("Glass opacity", color = Color.White)
                     Slider(value = opacity, onValueChange = { opacity = it; prefs.edit().putFloat("opacity", it).apply() }, valueRange = 0.25f..0.85f)
@@ -107,18 +107,16 @@ class MainActivity : ComponentActivity() {
                     }, valueRange = 0f..40f)
                 }
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val minimum = 4f
-                    val requested = sizes.map { it.toFloat() }
-                    val available = 100f - apps.size * minimum
-                    val extras = requested.map { (it - minimum).coerceAtLeast(0f) }
-                    val scale = if (extras.sum() > available) available / extras.sum() else 1f
-                    val spare = (available - extras.sum() * scale).coerceAtLeast(0f)
-                    val unset = requested.count { it == 0f }
-                    val shares = requested.mapIndexed { i, n -> minimum + extras[i] * scale + if (unset == 0) spare / apps.size else if (n == 0f) spare / unset else 0f }
-                    val groups = mutableListOf<List<Int>>()
-                    val small = mutableListOf<Int>()
-                    apps.indices.forEach { i -> if (sizes[i] >= 25) groups.add(listOf(i)) else small.add(i) }
-                    groups.addAll(small.chunked(2))
+                    // Expansion is a shared priority, not a literal screen percentage.
+                    // At 100, the selected panel gets exactly half the usable dashboard.
+                    val expanded = apps.indices.filter { sizes[it] > 0 }.sortedByDescending { sizes[it] }
+                    val normal = apps.indices.filter { sizes[it] == 0 }
+                    val groups = expanded.map { listOf(it) } + normal.chunked(2)
+                    val base = 1f / apps.size
+                    val shares = apps.indices.map { i ->
+                        if (sizes[i] > 0) base * (1f - used / 100f) + 0.5f * sizes[i] / 100f
+                        else (1f - expanded.sumOf { j -> (base * (1f - used / 100f) + 0.5f * sizes[j] / 100f).toDouble() }.toFloat()) / normal.size.coerceAtLeast(1)
+                    }
                     groups.forEach { group ->
                         Row(Modifier.weight(group.sumOf { shares[it].toDouble() }.toFloat()).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             group.forEach { i ->
@@ -130,9 +128,9 @@ class MainActivity : ComponentActivity() {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(platform.name, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
                                         TextButton(onClick = { val next = (value - 5).coerceAtLeast(0); sizes[i] = next; prefs.edit().putInt(platform.id,next).apply() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(28.dp)) { Text("-") }
-                                        TextButton(enabled = used < 200 && value < 80, onClick = { val next = value + minOf(5,200-used,80-value); sizes[i] = next; prefs.edit().putInt(platform.id,next).apply() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(28.dp)) { Text("+") }
+                                        TextButton(enabled = used < 100 && value < 100, onClick = { val next = value + minOf(5,100-used,100-value); sizes[i] = next; prefs.edit().putInt(platform.id,next).apply() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(28.dp)) { Text("+") }
                                     }
-                                    Text("$value% requested", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    Text("$value% expansion", color = Color.White, style = MaterialTheme.typography.labelSmall)
                                     key(platform.id) {
                                         AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), onReset = null, factory = { ctx ->
                                             WebView(ctx).apply {

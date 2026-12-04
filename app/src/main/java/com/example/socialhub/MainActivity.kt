@@ -59,8 +59,8 @@ class MainActivity : ComponentActivity() {
         val prefs = remember { getSharedPreferences("dashboard", MODE_PRIVATE) }
         val apps = remember { platforms.filter { it.id != "all" } }
         val sizes = remember { mutableStateListOf<Int>().apply {
-            var remaining = 50
-            apps.forEach { val v = prefs.getInt(it.id, 0).coerceIn(0, remaining); add(v); remaining -= v }
+            var remaining = 200
+            apps.forEach { val v = prefs.getInt(it.id, 0).coerceIn(0, minOf(80, remaining)); add(v); remaining -= v }
         } }
         var opacity by remember { mutableStateOf(prefs.getFloat("opacity", 0.48f).coerceIn(0.25f, 0.85f)) }
         var blur by remember { mutableStateOf(prefs.getInt("blur", 20).coerceIn(0, 40)) }
@@ -95,8 +95,8 @@ class MainActivity : ComponentActivity() {
                         NotificationFeed(Modifier.fillMaxSize())
                     } else {
                     Column(Modifier.fillMaxSize()) {
-                Text("Expansion: $used / 50%", color = Color.White)
-                LinearProgressIndicator(progress = used / 50f, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                Text("Expansion: $used / 200%", color = Color.White)
+                LinearProgressIndicator(progress = used / 200f, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
                 if (settings) {
                     Text("Glass opacity", color = Color.White)
                     Slider(value = opacity, onValueChange = { opacity = it; prefs.edit().putFloat("opacity", it).apply() }, valueRange = 0.25f..0.85f)
@@ -106,24 +106,35 @@ class MainActivity : ComponentActivity() {
                         if (Build.VERSION.SDK_INT >= 31) window.attributes = window.attributes.apply { setBlurBehindRadius(blur) }
                     }, valueRange = 0f..40f)
                 }
-                Column(Modifier.weight(1f).verticalScroll(outerScroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    apps.chunked(2).forEachIndexed { row, pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            pair.forEachIndexed { col, platform ->
-                                val i = row * 2 + col
+                Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val minimum = 4f
+                    val requested = sizes.map { it.toFloat() }
+                    val available = 100f - apps.size * minimum
+                    val extras = requested.map { (it - minimum).coerceAtLeast(0f) }
+                    val scale = if (extras.sum() > available) available / extras.sum() else 1f
+                    val spare = (available - extras.sum() * scale).coerceAtLeast(0f)
+                    val unset = requested.count { it == 0f }
+                    val shares = requested.mapIndexed { i, n -> minimum + extras[i] * scale + if (unset == 0) spare / apps.size else if (n == 0f) spare / unset else 0f }
+                    val groups = mutableListOf<List<Int>>()
+                    val small = mutableListOf<Int>()
+                    apps.indices.forEach { i -> if (sizes[i] >= 25) groups.add(listOf(i)) else small.add(i) }
+                    groups.addAll(small.chunked(2))
+                    groups.forEach { group ->
+                        Row(Modifier.weight(group.sumOf { shares[it].toDouble() }.toFloat()).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            group.forEach { i ->
+                                val platform = apps[i]
                                 val value = sizes[i]
-                                val height = panelBase * (1f + value / 100f)
-                                Column(Modifier.weight(1f + value / 100f).height(height)
+                                Column(Modifier.weight(shares[i]).fillMaxHeight()
                                     .clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.28f))
                                     .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(14.dp)).padding(4.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(platform.name, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
                                         TextButton(onClick = { val next = (value - 5).coerceAtLeast(0); sizes[i] = next; prefs.edit().putInt(platform.id,next).apply() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(28.dp)) { Text("-") }
-                                        TextButton(enabled = used < 50, onClick = { val next = value + minOf(5,50-used); sizes[i] = next; prefs.edit().putInt(platform.id,next).apply() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(28.dp)) { Text("+") }
+                                        TextButton(enabled = used < 200 && value < 80, onClick = { val next = value + minOf(5,200-used,80-value); sizes[i] = next; prefs.edit().putInt(platform.id,next).apply() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(28.dp)) { Text("+") }
                                     }
-                                    Text("+$value%", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    Text("$value% requested", color = Color.White, style = MaterialTheme.typography.labelSmall)
                                     key(platform.id) {
-                                        AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), factory = { ctx ->
+                                        AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), onReset = null, factory = { ctx ->
                                             WebView(ctx).apply {
                                                 this.settings.javaScriptEnabled = true
                                                 this.settings.domStorageEnabled = true

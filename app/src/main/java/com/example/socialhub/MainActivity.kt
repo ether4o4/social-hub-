@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
         var blur by remember { mutableStateOf(prefs.getInt("blur", 20).coerceIn(0, 40)) }
         LaunchedEffect(blur) { if (Build.VERSION.SDK_INT >= 31) window.attributes = window.attributes.apply { setBlurBehindRadius(blur) } }
         var settings by remember { mutableStateOf(false) }
+        var notificationPage by remember { mutableStateOf(false) }
         val used = sizes.sum()
         val outerScroll = rememberScrollState(prefs.getInt("outerScroll", 0))
         LaunchedEffect(outerScroll) {
@@ -67,6 +68,13 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick = { settings = !settings }) { Text("Settings") }
                     TextButton(onClick = { apps.forEachIndexed { i, p -> sizes[i] = 0; prefs.edit().putInt(p.id, 0).apply() } }) { Text("Reset") }
                 }
+                Row(Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { notificationPage = false }, modifier = Modifier.weight(1f)) { Text("Dashboard") }
+                    TextButton(onClick = { notificationPage = true }, modifier = Modifier.weight(1f)) { Text("Notifications") }
+                }
+                if (notificationPage) {
+                    NotificationFeed(Modifier.weight(1f))
+                } else {
                 Text("Expansion: $used / 50%", color = Color.White)
                 LinearProgressIndicator(progress = used / 50f, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
                 if (settings) {
@@ -117,6 +125,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
                 }
             }
         }

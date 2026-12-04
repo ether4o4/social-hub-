@@ -1,183 +1,124 @@
 package com.example.socialhub
 
-import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
+import android.os.Build
+import android.view.WindowManager
+import android.graphics.drawable.ColorDrawable
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.collect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.CookieManager
+import com.example.socialhub.data.platforms
 import com.example.socialhub.ui.theme.SocialHubTheme
 
 class MainActivity : ComponentActivity() {
-
-    private val overlayResult = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { refreshState() }
-
-    private val notifPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
-
-    private var overlayGrantedState by mutableStateOf(false)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            SocialHubTheme {
-                PermissionOrStatusScreen()
-            }
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+        if (Build.VERSION.SDK_INT >= 31) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            window.attributes = window.attributes.apply { setBlurBehindRadius(20) }
         }
-        refreshState()
-        requestNotificationPermissionIfNeeded()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        refreshState()
-    }
-
-    private fun refreshState() {
-        overlayGrantedState = Settings.canDrawOverlays(this)
-        if (overlayGrantedState) startOverlayService()
-    }
-
-    private fun startOverlayService() {
-        try {
-            val intent = Intent(this, OverlayService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ContextCompat.startForegroundService(this, intent)
-            } else {
-                startService(intent)
-            }
-        } catch (e: Throwable) {
-            android.util.Log.e("SocialHubMain", "startOverlayService failed", e)
-        }
-    }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this, Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        setContent { SocialHubTheme { Dashboard() } }
     }
 
     @Composable
-    private fun PermissionOrStatusScreen() {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF0F0518), Color(0xFF1A0B2E), Color(0xFF0F0518))
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(32.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFFEC4899), Color(0xFF8B5CF6), Color(0xFF3B82F6))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) { Text("✦", color = Color.White, fontSize = 28.sp) }
-
-                Spacer(modifier = Modifier.height(20.dp))
-                Text("Social Hub", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (overlayGrantedState) {
-                    Text(
-                        "Edge panel is running.\nDrag the handle on the right edge of your screen to open your unified feed.",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 15.sp,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    PrimaryButton("Stop overlay") {
-                        stopService(Intent(this@MainActivity, OverlayService::class.java))
-                        overlayGrantedState = false
-                    }
-                } else {
-                    Text(
-                        "Social Hub runs as an edge overlay so your screen stays visible behind it.\nGrant \"Display over other apps\" to enable the edge handle.",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 15.sp,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    PrimaryButton("Grant overlay permission") {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:$packageName")
-                        )
-                        overlayResult.launch(intent)
+    private fun Dashboard() {
+        val prefs = remember { getSharedPreferences("dashboard", MODE_PRIVATE) }
+        val apps = remember { platforms.filter { it.id != "all" } }
+        val sizes = remember { mutableStateListOf<Int>().apply {
+            var remaining = 50
+            apps.forEach { val v = prefs.getInt(it.id, 0).coerceIn(0, remaining); add(v); remaining -= v }
+        } }
+        var opacity by remember { mutableStateOf(prefs.getFloat("opacity", 0.48f).coerceIn(0.25f, 0.85f)) }
+        var blur by remember { mutableStateOf(prefs.getInt("blur", 20).coerceIn(0, 40)) }
+        LaunchedEffect(blur) { if (Build.VERSION.SDK_INT >= 31) window.attributes = window.attributes.apply { setBlurBehindRadius(blur) } }
+        var settings by remember { mutableStateOf(false) }
+        val used = sizes.sum()
+        val outerScroll = rememberScrollState(prefs.getInt("outerScroll", 0))
+        LaunchedEffect(outerScroll) {
+            snapshotFlow { outerScroll.value }.collect { prefs.edit().putInt("outerScroll", it).apply() }
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp)) {
+            val panelBase = ((maxHeight - 150.dp) / ((apps.size + 1) / 2)).coerceAtLeast(130.dp)
+            Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
+                .background(Color.Black.copy(alpha = opacity))
+                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                .padding(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Veras", color = Color.White, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { settings = !settings }) { Text("Settings") }
+                    TextButton(onClick = { apps.forEachIndexed { i, p -> sizes[i] = 0; prefs.edit().putInt(p.id, 0).apply() } }) { Text("Reset") }
+                }
+                Text("Expansion: $used / 50%", color = Color.White)
+                LinearProgressIndicator(progress = used / 50f, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                if (settings) {
+                    Text("Glass opacity", color = Color.White)
+                    Slider(value = opacity, onValueChange = { opacity = it; prefs.edit().putFloat("opacity", it).apply() }, valueRange = 0.25f..0.85f)
+                    Text("Background softness", color = Color.White)
+                    Slider(value = blur.toFloat(), onValueChange = {
+                        blur = it.toInt(); prefs.edit().putInt("blur", blur).apply()
+                        if (Build.VERSION.SDK_INT >= 31) window.attributes = window.attributes.apply { setBlurBehindRadius(blur) }
+                    }, valueRange = 0f..40f)
+                }
+                Column(Modifier.weight(1f).verticalScroll(outerScroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    apps.chunked(2).forEachIndexed { row, pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEachIndexed { col, platform ->
+                                val i = row * 2 + col
+                                val value = sizes[i]
+                                val height = panelBase * (1f + value / 100f)
+                                Column(Modifier.weight(1f + value / 100f).height(height)
+                                    .clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.28f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(14.dp)).padding(4.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(platform.name, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
+                                        TextButton(onClick = { val next = (value - 5).coerceAtLeast(0); sizes[i] = next; prefs.edit().putInt(platform.id,next).apply() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(28.dp)) { Text("-") }
+                                        TextButton(enabled = used < 50, onClick = { val next = value + minOf(5,50-used); sizes[i] = next; prefs.edit().putInt(platform.id,next).apply() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(28.dp)) { Text("+") }
+                                    }
+                                    Text("+$value%", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    key(platform.id) {
+                                        AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), factory = { ctx ->
+                                            WebView(ctx).apply {
+                                                this.settings.javaScriptEnabled = true
+                                                this.settings.domStorageEnabled = true
+                                                this.settings.allowFileAccess = false
+                                                this.settings.allowContentAccess = false
+                                                CookieManager.getInstance().setAcceptCookie(true)
+                                                webViewClient = object : WebViewClient() {
+                                                    override fun onPageFinished(view: WebView, url: String) {
+                                                        view.postDelayed({ view.scrollTo(0, prefs.getInt("scroll_" + platform.id, 0)) }, 500)
+                                                    }
+                                                }
+                                                setOnScrollChangeListener { _, _, y, _, _ -> prefs.edit().putInt("scroll_" + platform.id, y).apply() }
+                                                loadUrl(platform.link)
+                                            }
+                                        }, onRelease = { it.stopLoading(); it.destroy() }, update = {})
+                                    }
+                                    TextButton(onClick = { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(platform.link))) } }, contentPadding = PaddingValues(0.dp), modifier = Modifier.height(28.dp)) { Text("Open externally") }
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
-    }
-
-    @Composable
-    private fun PrimaryButton(label: String, onClick: () -> Unit) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFFEC4899), Color(0xFF8B5CF6))
-                    )
-                )
-                .clickable(onClick = onClick)
-                .padding(horizontal = 24.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
